@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>英語イディオム フラッシュカード</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+.card-flip { perspective: 800px; }
+.card-inner { transition: transform 0.5s; transform-style: preserve-3d; }
+.card-inner.flipped { transform: rotateY(180deg); }
+.card-front, .card-back { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.card-back { transform: rotateY(180deg); }
+</style>
+</head>
+<body class="bg-indigo-950 text-indigo-100 min-h-screen">
+<div class="max-w-2xl mx-auto px-4 py-8">
+  <header class="mb-6 text-center">
+    <h1 class="text-3xl font-bold text-yellow-400 mb-1">英語イディオム フラッシュカード</h1>
+    <p class="text-indigo-400">間隔反復式で英語慣用表現を学習</p>
+  </header>
+
+  <!-- Mode & Stats -->
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6 bg-indigo-900 rounded-xl px-4 py-3">
+    <div class="flex gap-2" role="group" aria-label="学習モード">
+      <button onclick="setMode('en2ja')" id="mode-en2ja" class="mode-btn active px-3 py-1 rounded-full text-sm font-medium bg-yellow-500 text-indigo-950">英語→日本語</button>
+      <button onclick="setMode('ja2en')" id="mode-ja2en" class="mode-btn px-3 py-1 rounded-full text-sm font-medium bg-indigo-700 text-indigo-200 hover:bg-indigo-600">日本語→英語</button>
+    </div>
+    <div class="flex gap-4 text-sm">
+      <span class="text-green-400">正解: <span id="correct-count">0</span></span>
+      <span class="text-red-400">不正解: <span id="wrong-count">0</span></span>
+      <span class="text-indigo-300">残り: <span id="remaining-count">0</span></span>
+    </div>
+  </div>
+
+  <!-- Progress -->
+  <div class="bg-indigo-800 rounded-full h-2 mb-6 overflow-hidden" role="progressbar" aria-label="学習進捗">
+    <div id="progress-bar" class="bg-yellow-400 h-2 rounded-full transition-all duration-300" style="width:0%"></div>
+  </div>
+
+  <!-- Card -->
+  <div class="card-flip mb-6 cursor-pointer" onclick="flipCard()" onkeydown="if(event.key==='Enter'||event.key===' ')flipCard()" tabindex="0" role="button" aria-label="カードをクリックして答えを確認" id="card-container">
+    <div id="card-inner" class="card-inner relative" style="height:220px;">
+      <div class="card-front absolute inset-0 bg-indigo-800 border-2 border-indigo-600 rounded-2xl flex flex-col items-center justify-center p-8">
+        <p class="text-xs text-indigo-400 mb-3 uppercase tracking-wider" id="front-label">English</p>
+        <p class="text-2xl font-bold text-center text-yellow-300" id="front-text"></p>
+        <p class="text-indigo-400 text-sm mt-4">クリックして答えを確認</p>
+      </div>
+      <div class="card-back absolute inset-0 bg-yellow-500 border-2 border-yellow-400 rounded-2xl flex flex-col items-center justify-center p-8">
+        <p class="text-xs text-indigo-950 mb-3 uppercase tracking-wider font-medium" id="back-label">意味</p>
+        <p class="text-xl font-bold text-center text-indigo-950" id="back-meaning"></p>
+        <p class="text-sm text-indigo-800 text-center mt-3 italic" id="back-example"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Answer buttons -->
+  <div id="answer-btns" class="hidden flex gap-3 mb-6">
+    <button onclick="answer(false)" class="flex-1 bg-red-700 hover:bg-red-600 text-white py-3 rounded-xl font-medium transition-colors" aria-label="不正解">✗ 不正解</button>
+    <button onclick="answer(true)" class="flex-1 bg-green-600 hover:bg-green-500 text-white py-3 rounded-xl font-medium transition-colors" aria-label="正解">✓ 正解</button>
+  </div>
+
+  <!-- Complete screen -->
+  <div id="complete-screen" class="hidden text-center bg-indigo-800 rounded-2xl p-8">
+    <p class="text-4xl mb-4">🎉</p>
+    <h2 class="text-2xl font-bold text-yellow-400 mb-2">セッション完了！</h2>
+    <p class="text-indigo-300 mb-4">正解率: <span id="accuracy" class="text-yellow-400 text-xl font-bold"></span></p>
+    <button onclick="restart()" class="bg-yellow-500 hover:bg-yellow-400 text-indigo-950 font-bold py-3 px-8 rounded-xl transition-colors" aria-label="もう一度学習">もう一度</button>
+  </div>
+
+  <!-- Word count info -->
+  <p class="text-center text-indigo-500 text-sm" id="card-index"></p>
+</div>
+
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+const IDIOMS = [
+  { en: "Break the ice", ja: "緊張をほぐす・場を和ませる", ex: "He told a joke to break the ice." },
+  { en: "Bite the bullet", ja: "歯を食いしばって耐える・苦境を乗り切る", ex: "Just bite the bullet and finish the report." },
+  { en: "Hit the nail on the head", ja: "的を射る・正鵠を得る", ex: "You hit the nail on the head with that analysis." },
+  { en: "Under the weather", ja: "体調が悪い・気分が優れない", ex: "I'm feeling a bit under the weather today." },
+  { en: "Burn the midnight oil", ja: "夜遅くまで働く・夜なべする", ex: "She burned the midnight oil to finish the project." },
+  { en: "A blessing in disguise", ja: "不幸の中の幸い・disguiseした祝福", ex: "Losing that job was a blessing in disguise." },
+  { en: "Cost an arm and a leg", ja: "法外に高い・莫大な費用がかかる", ex: "That car cost an arm and a leg." },
+  { en: "Hit the sack", ja: "寝る・床につく", ex: "I'm exhausted. Time to hit the sack." },
+  { en: "Kick the bucket", ja: "死ぬ（俗語）", ex: "He kicked the bucket before seeing his grandchildren." },
+  { en: "Let the cat out of the bag", ja: "秘密を漏らす・うっかり話す", ex: "She let the cat out of the bag about the surprise party." },
+  { en: "Once in a blue moon", ja: "めったにない・たまに", ex: "He visits his hometown once in a blue moon." },
+  { en: "Piece of cake", ja: "朝飯前・とても簡単なこと", ex: "The exam was a piece of cake." },
+  { en: "Pull someone's leg", ja: "からかう・冗談を言う", ex: "Don't worry, I'm just pulling your leg." },
+  { en: "Spill the beans", ja: "秘密を暴露する", ex: "Who spilled the beans about the merger?" },
+  { en: "The ball is in your court", ja: "あとはあなた次第・次の行動はあなたが", ex: "I've made my offer. The ball is in your court." },
+  { en: "Up in the air", ja: "未定・宙ぶらりん", ex: "The project timeline is still up in the air." },
+  { en: "Bite more than you can chew", ja: "手に余ることをする・無理をする", ex: "Don't bite off more than you can chew." },
+  { en: "Beat around the bush", ja: "遠回しに言う・本題を避ける", ex: "Stop beating around the bush and tell me the truth." },
+  { en: "Get out of hand", ja: "手に負えなくなる・制御不能になる", ex: "The situation got out of hand quickly." },
+  { en: "Go back to the drawing board", ja: "一から出直す・最初からやり直す", ex: "The plan failed, so we went back to the drawing board." },
+  { en: "Hit the ground running", ja: "順調なスタートを切る・即戦力になる", ex: "She hit the ground running on her first day." },
+  { en: "In hot water", ja: "苦境に立つ・困った立場に", ex: "He's in hot water with his boss again." },
+  { en: "Jump on the bandwagon", ja: "流行に乗る・便乗する", ex: "Everyone is jumping on the bandwagon." },
+  { en: "Keep a straight face", ja: "真顔を保つ・笑わないようにする", ex: "It was hard to keep a straight face." },
+  { en: "Miss the boat", ja: "機会を逃す・乗り遅れる", ex: "He missed the boat on that investment." },
+  { en: "Neck and neck", ja: "互角・首位争い", ex: "The two candidates are neck and neck." },
+  { en: "On the fence", ja: "どちらか決めかねている・日和見", ex: "I'm still on the fence about the proposal." },
+  { en: "Play it by ear", ja: "臨機応変に対処する・成り行きに任せる", ex: "We'll play it by ear once we arrive." },
+  { en: "Rain on someone's parade", ja: "人の喜びに水を差す", ex: "I don't want to rain on your parade, but..." },
+  { en: "Read between the lines", ja: "行間を読む・真意をくみ取る", ex: "You need to read between the lines of his message." },
+  { en: "Rock the boat", ja: "波風を立てる・現状をかき乱す", ex: "Don't rock the boat now that things are going well." },
+  { en: "See eye to eye", ja: "意見が合う・同意する", ex: "We don't always see eye to eye, but we respect each other." },
+  { en: "Shoot the breeze", ja: "雑談する・世間話をする", ex: "We were just shooting the breeze after lunch." },
+  { en: "Sit on the fence", ja: "どちらとも言わずにいる", ex: "You can't sit on the fence forever—decide!" },
+  { en: "Steal someone's thunder", ja: "人の手柄を奪う・注目をかっさらう", ex: "She stole my thunder at the presentation." },
+  { en: "Take with a grain of salt", ja: "割り引いて聞く・眉唾物として", ex: "Take his advice with a grain of salt." },
+  { en: "Throw in the towel", ja: "諦める・白旗を揚げる", ex: "After three failed attempts, he threw in the towel." },
+  { en: "Turn a blind eye", ja: "見て見ぬふりをする", ex: "The manager turned a blind eye to the misconduct." },
+  { en: "Under someone's thumb", ja: "人の支配下に置かれる・言いなりになる", ex: "He's completely under his boss's thumb." },
+  { en: "Walk on eggshells", ja: "腫れ物に触るように・慎重に行動する", ex: "Everyone walks on eggshells around him." },
+  { en: "Whole nine yards", ja: "全部・完全に", ex: "She gave the whole nine yards—food, drinks, and entertainment." },
+  { en: "You can't judge a book by its cover", ja: "見かけで判断してはいけない", ex: "Give her a chance—you can't judge a book by its cover." },
+  { en: "Actions speak louder than words", ja: "行動は言葉より雄弁", ex: "Stop promising and do it—actions speak louder than words." },
+  { en: "Add fuel to the fire", ja: "火に油を注ぐ", ex: "His comment only added fuel to the fire." },
+  { en: "At the drop of a hat", ja: "すぐに・即座に", ex: "She can recite the poem at the drop of a hat." },
+  { en: "Back to square one", ja: "振り出しに戻る", ex: "The deal fell through, so we're back to square one." },
+  { en: "Bark up the wrong tree", ja: "見当違いをする・お門違い", ex: "If you think I took it, you're barking up the wrong tree." },
+  { en: "Behind the scenes", ja: "舞台裏で・内密に", ex: "A lot happens behind the scenes at a big event." },
+  { en: "Bite the dust", ja: "失敗する・倒れる", ex: "Several start-ups bit the dust last year." },
+  { en: "Blow one's own trumpet", ja: "自画自賛する・自慢する", ex: "He's always blowing his own trumpet." },
+  { en: "Burn bridges", ja: "橋を焼く・後退の道を断つ・関係を壊す", ex: "Don't burn your bridges with former colleagues." },
+];
+
+let mode = 'en2ja';
+let deck = [];
+let current = 0;
+let flipped = false;
+let correctCount = 0;
+let wrongCount = 0;
+
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('.mode-btn').forEach(b => {
+    b.classList.remove('bg-yellow-500', 'text-indigo-950');
+    b.classList.add('bg-indigo-700', 'text-indigo-200');
+  });
+  document.getElementById('mode-' + m).classList.remove('bg-indigo-700', 'text-indigo-200');
+  document.getElementById('mode-' + m).classList.add('bg-yellow-500', 'text-indigo-950');
+  restart();
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function restart() {
+  deck = shuffle([...IDIOMS]);
+  current = 0;
+  correctCount = 0;
+  wrongCount = 0;
+  flipped = false;
+  document.getElementById('complete-screen').classList.add('hidden');
+  document.getElementById('card-container').classList.remove('hidden');
+  document.getElementById('answer-btns').classList.add('hidden');
+  showCard();
+}
+
+function showCard() {
+  if (current >= deck.length) {
+    showComplete();
+    return;
+  }
+  const card = deck[current];
+  flipped = false;
+  document.getElementById('card-inner').classList.remove('flipped');
+  document.getElementById('answer-btns').classList.add('hidden');
+
+  if (mode === 'en2ja') {
+    document.getElementById('front-label').textContent = 'English Idiom';
+    document.getElementById('front-text').textContent = card.en;
+    document.getElementById('back-label').textContent = '意味';
+    document.getElementById('back-meaning').textContent = card.ja;
+    document.getElementById('back-example').textContent = '"' + card.ex + '"';
+  } else {
+    document.getElementById('front-label').textContent = '日本語の意味';
+    document.getElementById('front-text').textContent = card.ja;
+    document.getElementById('back-label').textContent = 'English Idiom';
+    document.getElementById('back-meaning').textContent = card.en;
+    document.getElementById('back-example').textContent = '"' + card.ex + '"';
+  }
+
+  updateStats();
+}
+
+function flipCard() {
+  if (current >= deck.length) return;
+  flipped = !flipped;
+  document.getElementById('card-inner').classList.toggle('flipped', flipped);
+  if (flipped) {
+    document.getElementById('answer-btns').classList.remove('hidden');
+  }
+}
+
+function answer(correct) {
+  if (correct) correctCount++;
+  else wrongCount++;
+  // Simple spaced repetition: push wrong cards to end
+  if (!correct && deck.length - current > 1) {
+    const card = deck.splice(current, 1)[0];
+    deck.push(card);
+  } else {
+    current++;
+  }
+  flipped = false;
+  document.getElementById('card-inner').classList.remove('flipped');
+  document.getElementById('answer-btns').classList.add('hidden');
+  showCard();
+}
+
+function updateStats() {
+  document.getElementById('correct-count').textContent = correctCount;
+  document.getElementById('wrong-count').textContent = wrongCount;
+  document.getElementById('remaining-count').textContent = deck.length - current;
+  document.getElementById('card-index').textContent = `${current + 1} / ${deck.length} 枚`;
+  const progress = deck.length > 0 ? (current / deck.length) * 100 : 0;
+  document.getElementById('progress-bar').style.width = progress + '%';
+  document.getElementById('progress-bar').setAttribute('aria-valuenow', Math.round(progress));
+}
+
+function showComplete() {
+  document.getElementById('card-container').classList.add('hidden');
+  document.getElementById('complete-screen').classList.remove('hidden');
+  const total = correctCount + wrongCount;
+  const acc = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+  document.getElementById('accuracy').textContent = acc + '%';
+}
+
+restart();
+</script>
+</body>
+</html>
